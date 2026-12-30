@@ -14,12 +14,14 @@ use_ok($class);
 
 my %store = ( __INSTALLED__ => 1 );
 my %query;
+my $requests = 0;
 {
     no strict 'refs';
     no warnings 'redefine';
     *{"${class}::store_data"}    = sub { my $d = $_[1]; @store{ keys %$d } = values %$d };
     *{"${class}::retrieve_data"} = sub { $store{ $_[1] } };
-    *{"${class}::_request"}      = sub { CGI->new( {%query} ) };
+    # Under Plack, Koha empties its request caches in every CGI->new.
+    *{"${class}::_request"} = sub { $requests++; Koha::Cache::Memory::Lite->flush; CGI->new( {%query} ) };
 }
 my $plugin = $class->new( { enable_plugins => 1 } );
 
@@ -46,7 +48,7 @@ sub data_for {
     return JSON::MaybeXS->new->decode($json);
 }
 
-Koha::Cache::Memory::Lite->flush;
+delete $ENV{PADLOCKER_EVENTS};
 is( output_for(), '', 'nothing without a service URL' );
 
 %store = ( %store, service_url => 'http://localhost:1', active_frequency => 7, refused_secure => 1 );
@@ -103,9 +105,20 @@ is( data_for( method => 'POST' )->{scannedBarcode}, q{a"</script><!--<script><b>
     *FakeCheckout::onsite_checkout = sub { 0 };
     *FakeItem::barcode             = sub { 'B9' };
 }
-Koha::Cache::Memory::Lite->flush;
-$plugin->after_circ_action( { action => 'checkin', payload => { checkout => bless( {}, 'FakeCheckout' ) } } );
-is_deeply( data_for()->{events}, [ { action => 'secure', barcode => 'B9' } ], "this request's events" );
+sub circ { $plugin->after_circ_action( { action => $_[0], payload => { checkout => bless( {}, 'FakeCheckout' ) } } ) }
+%query = ();
+circ('checkin');
+Koha::Cache::Memory::Lite->flush;    # anything on the page may do this
+is_deeply( data_for()->{events}, [ { action => 'secure', barcode => 'B9' } ], 'events survive a cache flush' );
+is_deeply(
+    data_for( method => 'POST' )->{events}, [ { action => 'secure', barcode => 'B9' } ],
+    'and reading the request'
+);
+
+$requests = 0;
+data_for( script => '/intranet/circ/circulation.pl', method => 'POST' );
+data_for( method => 'GET' );
+is( $requests, 0, 'no request object unless the barcode is needed' );
 
 is( $plugin->api_namespace, 'padlocker' );
 ok( $plugin->static_routes->{'/js/padlocker.js'}, 'client script has a static route' );

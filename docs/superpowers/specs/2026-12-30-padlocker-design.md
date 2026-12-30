@@ -68,8 +68,9 @@ test matrix includes 25.11. `minimum_version` is 25.11.
 
 ### Server side
 
-- `after_circ_action` records `{ action, barcode }` in
-  `Koha::Cache::Memory::Lite`, which is cleared for every request. `checkout`
+- `after_circ_action` records `{ action, barcode }` in `%ENV`, which is per
+  request. (Not `Koha::Cache::Memory::Lite`: under Plack every `CGI->new`
+  empties it, so events were lost before the page was rendered.) `checkout`
   and `renewal` mean unsecure; `checkin` means secure. A request may record
   several. The payload has no barcode, so it is taken from the checkout's item.
   On-site checkouts (`checkout->onsite_checkout`) unsecure only if the setting

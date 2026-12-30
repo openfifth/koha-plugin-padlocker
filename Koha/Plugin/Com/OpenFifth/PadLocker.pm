@@ -25,7 +25,6 @@ use C4::Circulation qw( barcodedecode );
 use C4::Context;
 use C4::Languages;
 use JSON::MaybeXS ();
-use Koha::Cache::Memory::Lite;
 
 our $VERSION         = '1.0.0';
 our $MINIMUM_VERSION = "25.11.00";
@@ -51,8 +50,10 @@ my %OLD_PREFERENCES = (
     requires_focus   => 'PadLockerRequiresFocus',
 );
 
-# The events of the current request. Koha clears this cache for every request.
-my $EVENTS_KEY = 'padlocker_events';
+# The events of the current request are kept in %ENV, which is per request both
+# under CGI and under Plack. Koha::Cache::Memory::Lite will not do: Plack empties
+# it on every CGI->new, which can happen while the page is being rendered.
+my $EVENTS_KEY = 'PADLOCKER_EVENTS';
 
 # What must happen to an item's security after each core circulation action.
 my %SECURITY_FOR = ( checkout => 'unsecure', renewal => 'unsecure', checkin => 'secure' );
@@ -183,15 +184,15 @@ sub after_circ_action {
     my $barcode = $item->barcode;
     return unless defined $barcode && length $barcode;
 
-    Koha::Cache::Memory::Lite->set_in_cache(
-        $EVENTS_KEY, [ @{ $self->events }, { action => $action, barcode => $barcode } ] );
+    $ENV{$EVENTS_KEY} =
+        JSON::MaybeXS->new->ascii->encode( [ @{ $self->events }, { action => $action, barcode => $barcode } ] );
     return;
 }
 
 sub events {
     my ($self) = @_;
 
-    return Koha::Cache::Memory::Lite->get_from_cache($EVENTS_KEY) // [];
+    return JSON::MaybeXS->new->decode( $ENV{$EVENTS_KEY} // '[]' );
 }
 
 sub api_namespace { return 'padlocker' }
@@ -210,17 +211,16 @@ sub intranet_js {
     my $settings = $self->settings;
     return '' unless length $settings->{service_url};
 
-    my $request = $self->_request;
-    my %data    = (
+    my %data = (
         url             => $settings->{service_url},
         idleFrequency   => $settings->{idle_frequency} + 0,
         activeFrequency => $settings->{active_frequency} + 0,
         requiresFocus   => _boolean( $settings->{requires_focus} ),
         refusedSecure   => _boolean( $settings->{refused_secure} ),
         blockWithdrawn  => _boolean( C4::Context->preference('BlockReturnOfWithdrawnItems') ),
-        scannedBarcode  => scalar $self->_scanned_barcode($request),
+        scannedBarcode  => scalar $self->_scanned_barcode,
         events          => $self->events,
-        strings         => $self->strings( scalar C4::Languages::getlanguage($request) ),
+        strings         => $self->strings( scalar C4::Languages::getlanguage() ),
     );
 
     my $json = JSON::MaybeXS->new( canonical => 1 )->encode( \%data );
@@ -232,6 +232,8 @@ sub intranet_js {
         . qq{<script$nonce src="$src"></script>\n};
 }
 
+# A new CGI object empties Koha's request caches under Plack: only make one when
+# the request body is really needed.
 sub _request {
     require CGI;
     return CGI->new;
@@ -239,12 +241,14 @@ sub _request {
 
 # The barcode submitted to the checkin page, filtered as returns.pl filters it.
 sub _scanned_barcode {
-    my ( $self, $request ) = @_;
+    my ($self) = @_;
 
     return
         unless ( $ENV{REQUEST_METHOD} // '' ) eq 'POST'
-        && ( $ENV{SCRIPT_NAME} // '' ) =~ m{/circ/returns\.pl\z}
-        && ( scalar( $request->param('op') ) // '' ) =~ /\Acud-(?:checkin|affect_reserve)\z/;
+        && ( $ENV{SCRIPT_NAME} // '' ) =~ m{/circ/returns\.pl\z};
+
+    my $request = $self->_request;
+    return unless ( scalar( $request->param('op') ) // '' ) =~ /\Acud-(?:checkin|affect_reserve)\z/;
 
     my $barcode = scalar $request->param('barcode');
     return unless defined $barcode && length $barcode;

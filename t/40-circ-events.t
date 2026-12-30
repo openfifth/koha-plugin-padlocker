@@ -1,6 +1,5 @@
 use Modern::Perl;
 use Test::More;
-use Koha::Cache::Memory::Lite;
 
 my $plugin_dir = $ENV{KOHA_PLUGIN_DIR} || '.';
 unshift @INC, $plugin_dir;
@@ -30,7 +29,7 @@ my $plugin = $class->new( { enable_plugins => 1 } );
 
 sub events_for {
     my (@actions) = @_;
-    Koha::Cache::Memory::Lite->flush;
+    delete $ENV{PADLOCKER_EVENTS};    # a new request
     while ( my ( $action, $checkout ) = splice( @actions, 0, 2 ) ) {
         $plugin->after_circ_action( { action => $action, payload => { checkout => FakeCheckout->new(%$checkout) } } );
     }
