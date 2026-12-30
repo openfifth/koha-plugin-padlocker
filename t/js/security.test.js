@@ -39,7 +39,8 @@ scenario("checkout unsecures only the issued item's tags", async ({ mock, open }
     await client.start();
     assert.deepStrictEqual(tagCalls(mock), [["A", false], ["B", false]]);
     assert.deepStrictEqual(texts(window, "success"), ["Item B1 unsecured"]);
-    assert.deepStrictEqual(texts(window, "warning"), []);
+    // Two books are on the pad: that is warned about, the change itself is not.
+    assert.deepStrictEqual(texts(window, "warning"), ["More than one item is on the pad."]);
     assert.strictEqual(window.sessionStorage.getItem("padlockerPending"), "[]");
 });
 

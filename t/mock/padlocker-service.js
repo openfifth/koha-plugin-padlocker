@@ -38,7 +38,7 @@ function startMock({ port = 0 } = {}) {
     };
 
     const send = (res, status, body, raw = false) => {
-        res.writeHead(status, { ...CORS, "Content-Type": "application/json" });
+        res.writeHead(status, { ...CORS, "Content-Type": "application/json", Connection: "close" });
         res.end(body === undefined ? "" : raw ? body : JSON.stringify(body));
     };
 
