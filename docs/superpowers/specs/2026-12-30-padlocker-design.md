@@ -18,6 +18,7 @@ that a Koha 25.11 system no longer needs core edits for it.
 - Show reader status on the checkout and checkin pages, with a per-computer
   on/off switch.
 - Provide plugin settings in place of the four system preferences.
+- Be translatable, with French provided.
 - Fix the defects in the old behaviour (below).
 - Be developable and testable with no PadLocker hardware or web service.
 - Propose a core hook so the plugin can stop reading the checkin page.
@@ -25,7 +26,6 @@ that a Koha 25.11 system no longer needs core edits for it.
 ## Non-goals
 
 - Self-checkout, SIP2, API or batch-tool circulation.
-- Translated interface strings. English only, kept in one place.
 - Using the new core hook. That is a later change, once the hook is accepted.
 - Releasing, or creating a remote repository.
 
@@ -72,7 +72,10 @@ test matrix includes 25.11. `minimum_version` is 25.11.
   `Koha::Cache::Memory::Lite`, which is cleared for every request. `checkout`
   and `renewal` mean unsecure; `checkin` means secure. A request may record
   several. The payload has no barcode, so it is taken from the checkout's item.
-  On-site checkouts unsecure too, as they do today.
+  On-site checkouts (`checkout->onsite_checkout`) unsecure only if the setting
+  for them is on.
+- Events are recorded only when `C4::Context->interface` is `intranet`, so API,
+  SIP and command-line circulation are ignored explicitly.
 - `intranet_js` emits, on staff pages, the settings, this request's recorded
   events, and (on a checkin POST) the scanned barcode, run through
   `C4::Circulation::barcodedecode` as `returns.pl` does. It then loads the
@@ -83,7 +86,9 @@ test matrix includes 25.11. `minimum_version` is 25.11.
   Plack before anything is built on it; the fallback is to note the scanned
   value through the `item_barcode_transform` hook without changing it.
 - `configure` stores: service URL (http or https only), idle polls per second,
-  active polls per second (both 1 to 20, default 1), and "require window focus".
+  active polls per second (both 1 to 20, default 1), "require window focus",
+  "unsecure items on on-site checkout" (default off) and "secure items when a
+  checkin is refused" (default off).
 - `install` imports values from the old system preferences
   (`PadLockerWebserviceURL`, `PadLockerIdleRefreshFrequency`,
   `PadLockerActiveRefreshFrequency`, `PadLockerRequiresFocus`) if present. It
@@ -100,8 +105,17 @@ appear on the checkout and checkin pages.
 secure events only on `circ/returns.pl`. (Checkout can check an item in first;
 that checkin must not secure it.)
 
-**Not on loan.** On `circ/returns.pl`, if the page shows the `.ret_notissued`
-message, secure the scanned barcode.
+**Markers on the checkin page.** The plugin matches element ids and classes,
+never message text, so translated pages behave the same. Core gives most of
+these messages a class but no id.
+
+- Not on loan: `.ret_notissued`. Secure the scanned barcode.
+- Refused, item still on loan: `#wrong-branch-modal`, `.ret_blocked` (lost),
+  `.ret_datacorrupt`, or `.ret_withdrawn` when `BlockReturnOfWithdrawnItems` is
+  on (the server passes that preference). Secure the scanned barcode only if the
+  "refused checkin" setting is on. "Not on loan" takes precedence.
+
+A refused checkout never unsecures anything.
 
 **Changing security.** Ask the service what is on the pad, find the item whose
 id equals the barcode, and set every one of its tags. If it is not on the pad,
@@ -136,8 +150,17 @@ warning and submit nothing. No `alert()`.
 | Types into whatever has focus | Only the fields listed above |
 | Alerts at exactly two items | Warns at any count above one |
 | Patron lookup matches part of a card number | Exact match only |
-| Secures on some refused checkins while the item stays on loan | Leaves it unsecured |
+| Secures on some refused checkins while the item stays on loan | A setting, off by default |
+| Unsecures on on-site checkout | A setting, off by default |
 | Skips securing after a transfer receipt or location update, even if not on loan | Secures it |
+
+### Translation
+
+Interface strings (settings page, status, warnings) live in one file per
+language under the plugin's `i18n/`, with English as the fallback and French
+(`fr-FR`, also used for other French variants) provided. The language is the
+staff interface's, from `C4::Languages::getlanguage`. The client script receives
+its strings with its other data. A test checks every language has every key.
 
 ### Service protocol (inferred)
 
@@ -168,8 +191,8 @@ sends and reads nothing else.
 - Perl tests: hook recording, what `intranet_js` emits, configure (including
   CSRF and method rules), preference import, template conventions.
 - JavaScript tests for the client behaviour above, against the mock.
-- A test that fails if `returns.tt` in the Koha under test no longer has
-  `ret_notissued`, or the barcode fields have changed.
+- A test that fails if `returns.tt` in the Koha under test no longer has the
+  markers above, or the barcode fields have changed.
 - One end-to-end pass in a disposable Koha 25.11 test instance, in a browser,
   against the mock: checkout, checkin, not-on-loan checkin, refused checkout,
   pad input, patron card.
@@ -180,7 +203,9 @@ sends and reads nothing else.
   `C4::Circulation::AddReturn`, whatever the outcome: returned, refused, not on
   loan or unknown barcode. `AddReturn` has several early returns, so the call
   goes in a wrapper around its body. It therefore also fires for API and SIP
-  checkins, and not while the checkin page is still waiting for a confirmation.
+  checkins, as `after_circ_action` does (consumers filter by
+  `C4::Context->interface`), and not while the checkin page is still waiting for
+  a confirmation.
 - Payload: `barcode`, `item` (undef if unknown), `returned` (boolean),
   `messages`, `checkout` (undef if none). It must not change the return result,
   and a failing plugin must not break checkin.
