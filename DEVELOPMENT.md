@@ -1,7 +1,7 @@
 # Development
 
-Setup, version management, and release workflow for plugins built from
-this template. For what the template provides, see `README.md`.
+Setup, tests, version management and releases. The layout and release tooling
+come from `koha-plugin-template`.
 
 ## Prerequisites
 
@@ -9,43 +9,41 @@ this template. For what the template provides, see `README.md`.
 
 ## Setup
 
-1. Clone this repository
-2. Update the plugin metadata in your .pm file:
-   ```perl
-   our $metadata = {
-       name            => 'Your Plugin Name',
-       author          => 'Your Name',
-       description     => 'Description of your plugin',
-       date_authored   => 'YYYY-MM-DD',
-       date_updated    => 'YYYY-MM-DD',
-       minimum_version => $MINIMUM_VERSION,
-       maximum_version => undef,
-       version         => $VERSION,
-   };
-   ```
-3. Update the `package.json` file with your plugin's information:
-   ```json
-   {
-       "plugin": {
-           "module": "Koha::Plugin::Com::YourOrg::YourPlugin",
-           "pm_path": "Koha/Plugin/Com/YourOrg/YourPlugin.pm"
-       },
-       "version": "1.0.0",
-       "previous_version": "0.0.0"
-   }
-   ```
-4. Update the placeholder repository URL in `CHANGELOG.md` (the `[Unreleased]` link at the bottom currently points at `YOUR_ORG/YOUR_REPO`)
-5. Install dependencies:
-   ```bash
-   npm install
-   ```
+```bash
+npm ci
+```
 
-   The template ships with an empty `package.json`/`package-lock.json` (no
-   dependencies) — that's expected, since most plugins add their own tooling
-   later. CI installs with `npm ci`, which requires the lockfile to stay in
-   sync with `package.json`; whenever you add a dependency, run
-   `npm install <pkg>` (not just edit `package.json` by hand) so
-   `package-lock.json` is regenerated and committed alongside it.
+## Tests
+
+- Perl (`t/*.t`) needs a Koha with this plugin's directory in its plugin path,
+  for example koha-testing-docker:
+
+  ```bash
+  PERL5LIB=$PERL5LIB:. KOHA_PLUGIN_DIR=. prove t/
+  ```
+
+  `t/50-core-markers.t` checks that Koha's pages still have the ids and classes
+  the client script relies on. Run it against a new Koha version before
+  upgrading.
+
+- Browser client (`t/js/`), against the mock service, with Node 22:
+
+  ```bash
+  npm run test:js
+  ```
+
+## Mock PadLocker service
+
+```bash
+node t/mock/padlocker-service.js --port 21645
+curl -d '{"id":"<barcode>","tags":["T1"]}' http://localhost:21645/_mock/place
+curl -d '{"id":"<barcode>"}' http://localhost:21645/_mock/remove
+curl http://localhost:21645/_mock/state
+```
+
+A patron card is placed with `"type":"Person"` and the card number as `id`.
+`/_mock/fail` takes `{"path":"/GetItems","mode":"error"}` (or `hang`,
+`garbage`, `null`). Set the plugin's service URL to `http://localhost:21645`.
 
 ## Usage
 
@@ -107,12 +105,15 @@ If the plugin needs CPAN modules that are not part of a stock Koha install, list
 
 ### Testing
 
-The workflow runs tests against three Koha versions:
+The workflow runs the Perl tests against these Koha versions:
 - main (development)
 - stable (current stable release)
 - oldstable (previous stable release)
 
-Tests are run using koha-testing-docker in the GitHub Actions environment.
+- 25.11 (the oldest supported release)
+
+Tests are run using koha-testing-docker in the GitHub Actions environment. The
+browser client's tests run in their own job.
 
 ## Template conventions
 
@@ -123,21 +124,8 @@ Enforced by `t/19-template-conventions.t`; `t/18-configure-csrf.t` covers the re
 - **Read parameters with `scalar`.** `$cgi->param('x')` inside a hash or list is evaluated in list context, so a request repeating the parameter can inject extra keys (CGI warns about this). Write `scalar $cgi->param('x')`.
 - **Escape output.** Use `| html` for text and `| uri` in URLs.
 - **Content-Security-Policy.** Koha can enforce a CSP that requires a nonce on inline scripts and styles. Add `[% USE Koha %]` and `nonce="[% Koha.CSPNonce | $raw %]"` to every inline `<script>` and `<style>`, and use no inline event handlers (`onclick=` etc.): attach handlers from the script.
-- **Scripts load after jQuery.** The wrapper loads jQuery and Koha's scripts at the bottom of the page, so an inline script runs before jQuery exists. Wait for `DOMContentLoaded`, load any extra libraries (select2, DataTables) with a small `loadScript()` using URLs from `Asset.js("...").match('src="([^"]+)"').0`, then run your code. `templates/tool.tt` has a working example.
-- **Minimum Koha version** is 25.05.00 (`$MINIMUM_VERSION`): `csrf-token.inc` needs 24.05+, and 25.05 is the oldest supported release.
-
-## Permissions
-
-A plugin can restrict one of its methods to selected staff by adding a permission under Koha's `plugins` flag. The template shows how in `PluginName.pm` (`@PERMISSIONS`, `plugin_name_example`, `intranet_js`) and tests it in `t/20-permissions.t`.
-
-Koha has no official way for a plugin to declare permissions yet (see [bug 36205](https://bugs.koha-community.org/bugzilla3/show_bug.cgi?id=36205)), so this inserts rows into core's `permissions` table. Follow these rules so it keeps working:
-
-- **The code is the method name.** `plugins/run.pl` requires `plugins_<method>` before running a method, so a method `plugin_name_example` is protected by the permission code `plugin_name_example`. Staff without it (and who are not superlibrarians) are refused.
-- **Prefix every code with something unique to your plugin.** All plugins share one namespace with each other and with Koha's own plugin permissions (`manage`, `tool`, `report`, `admin`, `configure`, and `acquisitions` from bug 44551). An unprefixed name can collide with a permission Koha adds later. `%RESERVED_PERMISSIONS` stops a plugin claiming a core name.
-- **Only remove what you created.** `_add_permissions` records in plugin data which rows it actually inserted (`INSERT IGNORE` leaves an existing row untouched and unrecorded), and `_remove_permissions` deletes only those, and only when no staff member still holds them. Do not `DELETE ... WHERE code = ...` blindly.
-- **Re-run on upgrade.** `upgrade` calls `_add_permissions` again so a new version can add permissions; it is idempotent.
-- **Labels are best-effort.** Koha shows no label for a permission it does not know, so `intranet_js` sets one in the patron permissions page. It depends on that page's markup (the `#plugins_<code> ~ label` element) and carries the CSP nonce; if the markup changes the checkbox is merely unlabelled. The text is not translatable.
-- **Never rename a code once released.** Staff permissions are stored by code, so renaming silently removes access. Add a new code and migrate in `upgrade` instead.
+- **Scripts load after jQuery.** The wrapper loads jQuery and Koha's scripts at the bottom of the page.
+- **Minimum Koha version** is 25.11.00 (`$MINIMUM_VERSION`).
 
 ## Customization
 

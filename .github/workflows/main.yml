@@ -59,6 +59,12 @@ jobs:
       fail-fast: false
       matrix:
         koha-version: [main, stable, oldstable]
+        include:
+          # The oldest release the plugin supports, kept while it is older
+          # than oldstable.
+          - koha-version: "25.11"
+            koha-branch: "25.11.x"
+            koha-image: "25.11"
 
     steps:
       - name: Checkout plugin code
@@ -68,13 +74,14 @@ jobs:
 
       - name: Get Koha Version Branch Name
         id: koha-version
+        if: ${{ !matrix.koha-branch }}
         uses: "bywatersolutions/github-action-koha-get-version-by-label@v2"
         with:
           version-label: "${{ matrix.koha-version }}"
 
       - name: Set up environment variables
         env:
-          KOHA_VERSION_BRANCH: ${{ steps.koha-version.outputs.current-branch-name }}
+          KOHA_VERSION_BRANCH: ${{ steps.koha-version.outputs.current-branch-name || matrix.koha-branch }}
         run: |
           IFS='/' read -r -a parts <<< "$GITHUB_REPOSITORY"
           GITHUB_REPO="${parts[1]}"
@@ -99,7 +106,7 @@ jobs:
       - name: Launch KTD instance with plugins support
         env:
           MATRIX_KOHA_VERSION: ${{ matrix.koha-version }}
-          KOHA_VERSION_MAJOR_MINOR: ${{ steps.koha-version.outputs.version-major-minor }}
+          KOHA_VERSION_MAJOR_MINOR: ${{ steps.koha-version.outputs.version-major-minor || matrix.koha-image }}
         run: |
           sudo sysctl -w vm.max_map_count=262144
           cd ../koha-testing-docker
@@ -161,8 +168,26 @@ jobs:
           export KTD_HOME=$(pwd)/../koha-testing-docker
           ktd --name template down || true
 
+  js_tests:
+    name: Run JavaScript tests
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: 'npm'
+
+      - run: npm ci
+      - run: npm run test:js
+
   release:
-    needs: unit_tests
+    needs: [unit_tests, js_tests]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -184,12 +209,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Get Koha Version Branch Name
-        id: koha-version-oldstable
-        uses: "bywatersolutions/github-action-koha-get-version-by-label@v2"
-        with:
-          version-label: "oldstable"
-
       - name: Read package.json
         id: package
         run: |
@@ -201,7 +220,7 @@ jobs:
         with:
           release-version: ${{ github.ref_name }}
           release-name: ${{ github.event.repository.name }}
-          minimum-version: ${{ steps.koha-version-oldstable.outputs.version-major-minor }}
+          minimum-version: "25.11"
           plugin-module: ${{ steps.package.outputs.plugin_path }}
 
       - name: Create Release

@@ -1,38 +1,69 @@
-# Koha Plugin Auto Release Template
+# Koha PadLocker plugin
 
-This template provides an automated release process for Koha plugins, based on the Bywater Solutions auto-release workflow.
+Drives a Bibliotheca PadLocker pad from Koha's staff interface (Koha 25.11 or
+later):
 
-## Features
+- unsecures items when they are checked out or renewed at the checkout screen;
+- secures items when they are checked in;
+- types the barcode of an item placed on the pad into a barcode or search box,
+  and opens a patron's checkout page for a patron card;
+- shows the pad's status, with an on/off switch for each computer.
 
-- Automated version management
-- Automated CHANGELOG promotion (`[Unreleased]` → dated version section)
-- GitHub Actions workflow for testing and releasing
-- Automated KPZ file creation
-- Support for multiple Koha versions (main, stable, oldstable)
-- Automated GitHub releases
+API, SIP and self-checkout circulation never touch the pad.
 
-## Getting started
+## Install
 
-Use this repository as a template (or clone it) to start a new Koha
-plugin. See `DEVELOPMENT.md` for the full setup, version management, and
-release workflow.
+1. **Remove any earlier PadLocker customisation of Koha first.** The two must
+   not be active together.
+2. Upload the `.kpz` under *Administration > Plugins*, and restart Plack.
+3. Open the plugin's *Configure* action and set the service URL.
+4. On each desk computer with a pad, open the checkout or check-in page and
+   press *Activate*. Computers already activated by the earlier customisation
+   stay activated.
+
+Settings from the earlier system preferences (`PadLockerWebserviceURL`,
+`PadLockerIdleRefreshFrequency`, `PadLockerActiveRefreshFrequency`,
+`PadLockerRequiresFocus`) are imported when the plugin is installed. A rate
+above 20 per second is reduced to 20.
+
+## Settings
+
+| Setting | Default |
+|---------|---------|
+| Service URL | empty (plugin inactive) |
+| Checks per second when idle / active | 1 / 1 |
+| Pause when the window is not in focus | off |
+| Unsecure items on on-site checkout | off |
+| Secure items when a check-in is refused | off |
+
+## At the desk
+
+- Security is changed only on the item Koha has just processed. If it is not on
+  the pad, or the change fails, a warning names it.
+- If the next page loads before a change has finished, that page says so.
+- An item placed on the pad is typed into a barcode, patron or catalogue search
+  box only when that box has focus. It is read once: remove it and put it back
+  to read it again.
+- While more than one thing is on the pad, nothing is read from it.
+
+## Known limits
+
+- **Not yet tried with a real PadLocker.** The service protocol was inferred
+  from earlier client code and tested against a mock. Before going live, check
+  checkout, check-in, reading items and cards, and multi-tag items on real
+  hardware.
+- The service must allow cross-origin requests from the staff interface. Some
+  browsers also ask permission for a page to reach a service on the computer.
+- If the pad reports a barcode differently from what Koha stores (barcode input
+  filters or transform plugins), the item is not matched and a warning is shown.
+- Securing an item that is not on loan, or on a refused check-in, relies on
+  parts of Koha's check-in page. `t/50-core-markers.t` checks they are still
+  there.
+
+## Development
+
+See `DEVELOPMENT.md`.
 
 ## Licence
 
-This template, and every plugin created from it, is licensed under the
-**GNU Affero General Public License v3.0 or later** (`AGPL-3.0-or-later`).
-The full text is in `LICENSE`.
-
-AGPL-3.0 is compatible with Koha's GPL-3.0-or-later licence (AGPL-3.0 §13),
-but also requires that anyone running a modified version as a network service
-offers their users the corresponding source.
-
-When starting a new plugin from this template:
-
-- Keep `LICENSE` and the SPDX/copyright header at the top of each `.pm` file.
-- Keep the `license` and `license_url` keys in `$metadata`, and the licence
-  note in `description`. Koha's plugin management screen does not render a
-  licence field, so the description is where users will see it.
-- Update the copyright year/holder if it is not Open Fifth.
-- If the plugin is a fork or embeds third-party code, retain the upstream
-  licence and attributions instead.
+GNU Affero General Public License v3.0 or later. See `LICENSE`.
