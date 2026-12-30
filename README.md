@@ -4,7 +4,7 @@ Drives a Bibliotheca PadLocker pad from Koha's staff interface (Koha 25.11 or
 later):
 
 - unsecures items when they are checked out or renewed at the checkout screen;
-- secures items when they are checked in;
+- secures items when they are checked in on the check-in page;
 - types the barcode of an item placed on the pad into a barcode or search box,
   and opens a patron's checkout page for a patron card;
 - shows the pad's status, with an on/off switch for each computer.
@@ -48,6 +48,11 @@ above 20 per second is reduced to 20.
 
 ## Known limits
 
+- **Check in on the check-in page.** Items checked in from the list of current
+  loans on the checkout page are **not secured, and no warning is shown**. The
+  earlier customisation behaved the same way. Renewals from that list do not
+  touch the pad either.
+- Tested under Plack only.
 - **Not yet tried with a real PadLocker.** The service protocol was inferred
   from earlier client code and tested against a mock. Before going live, check
   checkout, check-in, reading items and cards, and multi-tag items on real

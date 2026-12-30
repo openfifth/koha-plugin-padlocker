@@ -183,6 +183,9 @@ sends and reads nothing else.
   old integration required. Newer browsers may also ask permission for a page to
   reach a local service. Neither can be verified without the real service.
 - The core customisation and the plugin must not be active together.
+- Checkins made from the checkouts table on the checkout page do not secure the
+  item and show no warning: they happen in a background request with no page to
+  act on them.
 
 ## Mock service and tests
 
