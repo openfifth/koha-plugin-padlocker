@@ -11,6 +11,29 @@
         <input type="hidden" name="method" value="[% METHOD | html %]" />
         <input type="hidden" name="op" value="cud-save" />
 
+
+        <fieldset class="rows">
+            <ol>
+                <li>
+                    <label for="service_url">[% T.service_url | html %]: </label>
+                    <input type="text" size="60" id="service_url" name="service_url" value="[% settings.service_url | html %]" />
+                    [% IF errors.service_url %]<div class="error">[% T.invalid_url | html %]</div>[% END %]
+                </li>
+                [% FOREACH key IN ['idle_frequency', 'active_frequency'] %]
+                <li>
+                    <label for="[% key | html %]">[% T.$key | html %]: </label>
+                    <input type="number" min="1" max="20" id="[% key | html %]" name="[% key | html %]" value="[% settings.$key | html %]" />
+                    [% IF errors.$key %]<div class="error">[% T.invalid_frequency | html %]</div>[% END %]
+                </li>
+                [% END %]
+                [% FOREACH key IN ['requires_focus', 'onsite_unsecure', 'refused_secure'] %]
+                <li>
+                    <label for="[% key | html %]">[% T.$key | html %]: </label>
+                    <input type="checkbox" id="[% key | html %]" name="[% key | html %]" value="1" [% IF settings.$key %]checked="checked"[% END %] />
+                </li>
+                [% END %]
+            </ol>
+        </fieldset>
         <fieldset class="action">
             <input type="submit" class="btn btn-primary" value="[% T.save | html %]" />
             <a class="cancel" href="/cgi-bin/koha/plugins/plugins-home.pl">[% T.cancel | html %]</a>

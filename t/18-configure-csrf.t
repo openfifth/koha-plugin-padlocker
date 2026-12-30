@@ -60,7 +60,7 @@ sub run_configure {
     return { rendered => $rendered, went_home => $went_home, stored => [@stored] };
 }
 
-my %attack = ( my_message => 'attacker was here' );
+my %attack = ( service_url => 'http://attacker.example' );
 
 # --- the cross-site attack shapes: nothing may be stored ----------------------
 for my $case (
@@ -82,23 +82,29 @@ for my $case (
 }
 
 # --- the one genuine shape: POST with op=cud-save -----------------------------------
-my $ok = run_configure( 'POST', my_message => 'hello', op => 'cud-save' );
+my $ok = run_configure( 'POST', service_url => 'http://localhost:1', idle_frequency => 1, active_frequency => 1, op => 'cud-save' );
 is( $ok->{went_home}, 1, 'POST with op=cud-save is a save' );
 is( $ok->{rendered},  0, '...and does not also render the form' );
 is( scalar @{ $ok->{stored} }, 1, '...and stores the settings once' );
-is( $ok->{stored}[0]{my_message}, 'hello', '...with the submitted value' );
+is( $ok->{stored}[0]{service_url}, 'http://localhost:1', '...with the submitted value' );
 
 # --- a repeated parameter must not inject extra keys into the stored settings ------
 {
     local $ENV{REQUEST_METHOD} = 'POST';
-    my $cgi    = CGI->new('op=cud-save&my_message=a&my_message=injected_key&my_message=injected_value');
+    my $cgi = CGI->new(
+        'op=cud-save&idle_frequency=1&active_frequency=1&service_url=http://a&service_url=injected_key&service_url=injected_value'
+    );
     my $plugin = $plugin_module->new( { cgi => $cgi } );
     ( $rendered, $went_home, @stored ) = ( 0, 0 );
     $plugin->configure;
 
     is( scalar @stored, 1, 'repeated parameters: settings stored once' );
-    is_deeply( [ sort keys %{ $stored[0] } ], ['my_message'], 'repeated parameters: only the expected settings keys are stored' );
-    is( $stored[0]{my_message}, 'a', 'repeated parameters: my_message takes a single value' );
+    is_deeply(
+        [ sort keys %{ $stored[0] } ],
+        [qw(active_frequency idle_frequency onsite_unsecure refused_secure requires_focus service_url)],
+        'repeated parameters: only the expected settings keys are stored'
+    );
+    is( $stored[0]{service_url}, 'http://a', 'repeated parameters: service_url takes a single value' );
 }
 
 done_testing();
