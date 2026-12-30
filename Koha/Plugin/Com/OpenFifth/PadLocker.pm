@@ -21,9 +21,11 @@ use Modern::Perl;
 
 use base qw(Koha::Plugins::Base);
 
+use C4::Circulation qw( barcodedecode );
 use C4::Context;
 use C4::Languages;
 use JSON::MaybeXS ();
+use Koha::Cache::Memory::Lite;
 
 our $VERSION         = '1.0.0';
 our $MINIMUM_VERSION = "25.11.00";
@@ -48,6 +50,12 @@ my %OLD_PREFERENCES = (
     active_frequency => 'PadLockerActiveRefreshFrequency',
     requires_focus   => 'PadLockerRequiresFocus',
 );
+
+# The events of the current request. Koha clears this cache for every request.
+my $EVENTS_KEY = 'padlocker_events';
+
+# What must happen to an item's security after each core circulation action.
+my %SECURITY_FOR = ( checkout => 'unsecure', renewal => 'unsecure', checkin => 'secure' );
 
 our $metadata = {
     name   => 'PadLocker',
@@ -157,6 +165,102 @@ sub _clean_url {
     return unless $url =~ m{\Ahttps?://[^\s"'<>]+\z}i;
     $url =~ s{/+\z}{};
     return $url;
+}
+
+sub after_circ_action {
+    my ( $self, $params ) = @_;
+
+    # Only staff-interface circulation happens at the desk with the pad: API,
+    # SIP and command-line circulation must never move a security tag.
+    return unless ( C4::Context->interface // '' ) eq 'intranet';
+
+    my $action   = $SECURITY_FOR{ $params->{action} // '' } or return;
+    my $checkout = $params->{payload}{checkout}             or return;
+
+    return if $action eq 'unsecure' && $checkout->onsite_checkout && !$self->settings->{onsite_unsecure};
+
+    my $item    = $checkout->item or return;
+    my $barcode = $item->barcode;
+    return unless defined $barcode && length $barcode;
+
+    Koha::Cache::Memory::Lite->set_in_cache(
+        $EVENTS_KEY, [ @{ $self->events }, { action => $action, barcode => $barcode } ] );
+    return;
+}
+
+sub events {
+    my ($self) = @_;
+
+    return Koha::Cache::Memory::Lite->get_from_cache($EVENTS_KEY) // [];
+}
+
+sub api_namespace { return 'padlocker' }
+
+sub static_routes {
+    my ($self) = @_;
+
+    return JSON::MaybeXS->new->decode( $self->mbf_read('staticapi.json') );
+}
+
+# Hands the client script this request's data. The data is in a non-executed
+# JSON element, so nothing in it can run.
+sub intranet_js {
+    my ($self) = @_;
+
+    my $settings = $self->settings;
+    return '' unless length $settings->{service_url};
+
+    my $request = $self->_request;
+    my %data    = (
+        url             => $settings->{service_url},
+        idleFrequency   => $settings->{idle_frequency} + 0,
+        activeFrequency => $settings->{active_frequency} + 0,
+        requiresFocus   => _boolean( $settings->{requires_focus} ),
+        refusedSecure   => _boolean( $settings->{refused_secure} ),
+        blockWithdrawn  => _boolean( C4::Context->preference('BlockReturnOfWithdrawnItems') ),
+        scannedBarcode  => scalar $self->_scanned_barcode($request),
+        events          => $self->events,
+        strings         => $self->strings( scalar C4::Languages::getlanguage($request) ),
+    );
+
+    my $json = JSON::MaybeXS->new( canonical => 1 )->encode( \%data );
+    $json =~ s/</\\u003c/g;
+
+    my $nonce = _csp_nonce();
+    my $src   = "/api/v1/contrib/padlocker/static/js/padlocker.js?v=$VERSION";
+    return qq{<script type="application/json" id="padlocker-data">$json</script>\n}
+        . qq{<script$nonce src="$src"></script>\n};
+}
+
+sub _request {
+    require CGI;
+    return CGI->new;
+}
+
+# The barcode submitted to the checkin page, filtered as returns.pl filters it.
+sub _scanned_barcode {
+    my ( $self, $request ) = @_;
+
+    return
+        unless ( $ENV{REQUEST_METHOD} // '' ) eq 'POST'
+        && ( $ENV{SCRIPT_NAME} // '' ) =~ m{/circ/returns\.pl\z}
+        && ( scalar( $request->param('op') ) // '' ) =~ /\Acud-(?:checkin|affect_reserve)\z/;
+
+    my $barcode = scalar $request->param('barcode');
+    return unless defined $barcode && length $barcode;
+    return barcodedecode($barcode);
+}
+
+sub _boolean { return $_[0] ? JSON::MaybeXS::true() : JSON::MaybeXS::false() }
+
+# The ' nonce="..."' attribute for a <script> when Koha enforces a
+# Content-Security-Policy, otherwise ''.
+sub _csp_nonce {
+    return '' unless C4::Context->preference('Version') >= 26.05;
+
+    require Koha::ContentSecurityPolicy;
+    my $csp = Koha::ContentSecurityPolicy->new();
+    return $csp->is_enabled ? ' nonce="' . $csp->get_nonce . '"' : '';
 }
 
 # The interface strings for a staff language: English, overlaid with the

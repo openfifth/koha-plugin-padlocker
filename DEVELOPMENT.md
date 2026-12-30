@@ -157,3 +157,11 @@ deliberately bump the pin. Check
 [its releases](https://github.com/bywatersolutions/github-action-koha-plugin-create-kpz/releases)
 occasionally and update the `uses:` line in `.github/workflows/main.yml` when
 a new major version ships.
+
+## PadLocker: how `intranet_js` sees the request
+
+Koha calls `intranet_js` with no request object, so the plugin builds its own
+with `CGI->new`. Checked under Plack on Koha 25.11: on a checkin POST it sees
+`REQUEST_METHOD`, a `SCRIPT_NAME` ending `/circ/returns.pl` (it starts
+`/intranet` under Plack, `/cgi-bin/koha` under CGI) and the posted `barcode`
+and `op`.

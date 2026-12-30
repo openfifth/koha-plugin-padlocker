@@ -1,0 +1,63 @@
+{
+    "/js/padlocker.js": {
+        "get": {
+            "x-mojo-to": "Static#get",
+            "tags": [
+                "pluginStatic"
+            ],
+            "responses": {
+                "200": {
+                    "description": "File found",
+                    "schema": {
+                        "type": "file"
+                    }
+                },
+                "400": {
+                    "description": "Bad request",
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "error": {
+                                "type": "string",
+                                "description": "An explanation for the error"
+                            }
+                        }
+                    }
+                },
+                "404": {
+                    "description": "File not found",
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "error": {
+                                "type": "string",
+                                "description": "An explanation for the error"
+                            }
+                        }
+                    }
+                },
+                "500": {
+                    "description": "Internal server error",
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "error": {
+                                "type": "string",
+                                "description": "An explanation for the error"
+                            }
+                        }
+                    }
+                }
+            },
+            "parameters": [
+                {
+                    "name": "v",
+                    "in": "query",
+                    "type": "string",
+                    "required": false,
+                    "description": "Plugin version, to defeat caching"
+                }
+            ]
+        }
+    }
+}
