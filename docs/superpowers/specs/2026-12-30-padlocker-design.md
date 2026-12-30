@@ -1,6 +1,6 @@
 # PadLocker plugin: design
 
-Status: awaiting approval.
+Status: approved.
 
 ## Intent
 
