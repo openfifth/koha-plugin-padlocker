@@ -1,0 +1,19 @@
+[% USE Koha %]
+[% USE raw %]
+[% SET method = 'configure' %]
+[% SET plugin_title = T.config_title %]
+[% WRAPPER 'wrapper-staff-tool-plugin.inc' %]
+    <h1>[% T.config_title | html %]</h1>
+
+    <form method="post" action="/cgi-bin/koha/plugins/run.pl">
+        [% INCLUDE 'csrf-token.inc' %]
+        <input type="hidden" name="class" value="[% CLASS | html %]" />
+        <input type="hidden" name="method" value="[% METHOD | html %]" />
+        <input type="hidden" name="op" value="cud-save" />
+
+        <fieldset class="action">
+            <input type="submit" class="btn btn-primary" value="[% T.save | html %]" />
+            <a class="cancel" href="/cgi-bin/koha/plugins/plugins-home.pl">[% T.cancel | html %]</a>
+        </fieldset>
+    </form>
+[% END %]
