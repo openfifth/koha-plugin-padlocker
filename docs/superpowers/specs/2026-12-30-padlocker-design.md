@@ -38,6 +38,8 @@ that a Koha 25.11 system no longer needs core edits for it.
 ## Constraints
 
 - Target: Koha 25.11. No core changes needed to run the plugin.
+- 26.05 is also supported. 26.11 replaced the checkin page, so on 26.11 and
+  later the plugin warns and does nothing until it handles the new page.
 - No customer name in code, commits, docs or the Bugzilla bug.
 - No push, remote repository or release without explicit approval.
 - No hardware or web service available. The service protocol below is inferred

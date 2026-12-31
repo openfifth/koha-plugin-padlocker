@@ -29,6 +29,13 @@ use JSON::MaybeXS ();
 our $VERSION         = '1.0.0';
 our $MINIMUM_VERSION = "25.11.00";
 
+# 26.11 replaced the checkin page. Until the plugin handles the new one it must
+# do nothing there: it would unsecure on checkout and never secure again.
+my $FIRST_UNSUPPORTED = 26.11;
+
+# Koha compares versions as numbers: this covers every 26.05 release.
+our $MAXIMUM_VERSION = "26.10";
+
 # Plugin settings and their defaults.
 my %DEFAULTS = (
     service_url      => '',
@@ -69,7 +76,7 @@ our $metadata = {
     date_authored   => '2026-12-30',
     date_updated    => '2026-12-30',
     minimum_version => $MINIMUM_VERSION,
-    maximum_version => undef,
+    maximum_version => $MAXIMUM_VERSION,
     version         => $VERSION,
     license         => 'AGPL-3.0-or-later',
     license_url     => 'https://www.gnu.org/licenses/agpl-3.0.html',
@@ -150,9 +157,10 @@ sub configure {
 
     my $template = $self->get_template( { file => 'templates/configure.tt' } );
     $template->param(
-        T        => $self->strings( C4::Languages::getlanguage($cgi) ),
-        settings => $settings,
-        errors   => \%errors,
+        T           => $self->strings( C4::Languages::getlanguage($cgi) ),
+        settings    => $settings,
+        errors      => \%errors,
+        unsupported => !_supported_koha(),
     );
     return $self->output_html( $template->output() );
 }
@@ -174,6 +182,8 @@ sub after_circ_action {
     # Only staff-interface circulation happens at the desk with the pad: API,
     # SIP and command-line circulation must never move a security tag.
     return unless ( C4::Context->interface // '' ) eq 'intranet';
+
+    return unless _supported_koha();
 
     my $action   = $SECURITY_FOR{ $params->{action} // '' } or return;
     my $checkout = $params->{payload}{checkout}             or return;
@@ -211,6 +221,10 @@ sub intranet_js {
     my $settings = $self->settings;
     return '' unless length $settings->{service_url};
 
+    return _client_html(
+        { unsupported => JSON::MaybeXS::true(), strings => $self->strings( scalar C4::Languages::getlanguage() ) } )
+        unless _supported_koha();
+
     my %data = (
         url             => $settings->{service_url},
         idleFrequency   => $settings->{idle_frequency} + 0,
@@ -223,7 +237,16 @@ sub intranet_js {
         strings         => $self->strings( scalar C4::Languages::getlanguage() ),
     );
 
-    my $json = JSON::MaybeXS->new( canonical => 1 )->encode( \%data );
+    return _client_html( \%data );
+}
+
+sub _supported_koha { return C4::Context->preference('Version') < $FIRST_UNSUPPORTED }
+
+# The data element and the script that reads it.
+sub _client_html {
+    my ($data) = @_;
+
+    my $json = JSON::MaybeXS->new( canonical => 1 )->encode($data);
     $json =~ s/</\\u003c/g;
 
     my $nonce = _csp_nonce();

@@ -55,7 +55,7 @@ is( output_for(), '', 'nothing without a service URL' );
 
 my $html = output_for();
 like(
-    $html, qr{<script src="/api/v1/contrib/padlocker/static/js/padlocker\.js\?v=1\.0\.0"></script>},
+    $html, qr{<script(?: nonce="[^"]+")? src="/api/v1/contrib/padlocker/static/js/padlocker\.js\?v=1\.0\.0"></script>},
     'loads the client'
 );
 
@@ -119,6 +119,29 @@ $requests = 0;
 data_for( script => '/intranet/circ/circulation.pl', method => 'POST' );
 data_for( method => 'GET' );
 is( $requests, 0, 'no request object unless the barcode is needed' );
+
+# 26.11 replaced the checkin page: unsecuring there without ever securing again
+# would be worse than doing nothing.
+# Pretending to be 26.x here: the policy module the nonce comes from may not
+# exist in the Koha running the test.
+{
+    no strict 'refs';
+    no warnings 'redefine';
+    *{"${class}::_csp_nonce"} = sub { '' };
+}
+$pref{Version} = '26.0501000';
+ok( !exists data_for()->{unsupported}, '26.05 is supported' );
+for my $version (qw( 26.1100000 26.1200001 )) {
+    $pref{Version} = $version;
+    delete $ENV{PADLOCKER_EVENTS};
+    %query = ();
+    circ('checkout');
+    is_deeply( $plugin->events, [], "$version: nothing recorded" );
+    my $data = data_for( method => 'POST' );
+    is_deeply( [ sort keys %$data ], [qw(strings unsupported)], "$version: the client only gets the warning" );
+    ok( $data->{unsupported}, "$version: flagged" );
+}
+delete $pref{Version};
 
 is( $plugin->api_namespace, 'padlocker' );
 ok( $plugin->static_routes->{'/js/padlocker.js'}, 'client script has a static route' );

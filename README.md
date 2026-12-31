@@ -1,7 +1,12 @@
 # Koha PadLocker plugin
 
-Drives a Bibliotheca PadLocker pad from Koha's staff interface (Koha 25.11 or
-later):
+Drives a Bibliotheca PadLocker pad from Koha's staff interface.
+
+**Supported: Koha 25.11 and 26.05.** 26.11 replaced the check-in page, which the
+plugin does not handle yet. On 26.11 and later it warns staff and does not touch
+the pad, so **items are not secured or unsecured there**.
+
+It:
 
 - unsecures items when they are checked out or renewed at the checkout screen;
 - secures items when they are checked in on the check-in page;
@@ -52,7 +57,12 @@ above 20 per second is reduced to 20.
   loans on the checkout page are **not secured, and no warning is shown**. The
   earlier customisation behaved the same way. Renewals from that list do not
   touch the pad either.
-- Tested under Plack only.
+- Tested under Plack only. The browser behaviour has been tried on 25.11; 26.05
+  is covered by the automated tests alone.
+- If you enforce a Content-Security-Policy on the staff interface (off by
+  default), allow the service in it, for example
+  `connect-src 'self' http://localhost:21645`. Otherwise the browser blocks the
+  pad.
 - **Not yet tried with a real PadLocker.** The service protocol was inferred
   from earlier client code and tested against a mock. Before going live, check
   checkout, check-in, reading items and cards, and multi-tag items on real

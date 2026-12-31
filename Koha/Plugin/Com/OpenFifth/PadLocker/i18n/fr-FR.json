@@ -23,5 +23,6 @@
     "save": "Enregistrer la configuration",
     "cancel": "Annuler",
     "invalid_url": "Saisissez une URL http ou https, ou laissez vide.",
-    "invalid_frequency": "Saisissez un nombre entier de 1 à 20."
+    "invalid_frequency": "Saisissez un nombre entier de 1 à 20.",
+    "unsupported_koha": "PadLocker ne fonctionne pas encore avec cette version de Koha. L'antivol des documents n'est pas modifié."
 }

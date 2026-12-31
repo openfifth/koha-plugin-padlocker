@@ -5,6 +5,10 @@
 [% WRAPPER 'wrapper-staff-tool-plugin.inc' %]
     <h1>[% T.config_title | html %]</h1>
 
+    [% IF unsupported %]
+        <div class="alert alert-warning">[% T.unsupported_koha | html %]</div>
+    [% END %]
+
     <form method="post" action="/cgi-bin/koha/plugins/run.pl">
         [% INCLUDE 'csrf-token.inc' %]
         <input type="hidden" name="class" value="[% CLASS | html %]" />

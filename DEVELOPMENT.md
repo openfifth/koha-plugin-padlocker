@@ -105,14 +105,8 @@ If the plugin needs CPAN modules that are not part of a stock Koha install, list
 
 ### Testing
 
-The workflow runs the Perl tests against these Koha versions:
-- main (development)
-- stable (current stable release)
-- oldstable (previous stable release)
-
-- 25.11 (the oldest supported release)
-
-Tests are run using koha-testing-docker in the GitHub Actions environment. The
+The workflow runs the Perl tests against the supported Koha releases, 25.11 and
+26.05. Tests are run using koha-testing-docker in the GitHub Actions environment. The
 browser client's tests run in their own job.
 
 ## Template conventions

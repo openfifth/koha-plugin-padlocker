@@ -193,3 +193,22 @@ scenario("French strings are shown", async ({ open }) => {
     await settle();
     assert.match(window.document.getElementById("padlocker-status").textContent, /Connectée/);
 });
+
+for (const path of [CIRCULATION, RETURNS, "/cgi-bin/koha/circ/checkin.pl"]) {
+    scenario(`unsupported Koha: a warning on ${path}, and nothing else`, async ({ mock, open }) => {
+        book(mock, "B1");
+        const { window, client } = open(path, CIRC_FORM, { unsupported: true, url: undefined, events: undefined });
+        await client.start();
+        await settle();
+        assert.deepStrictEqual(texts(window, "warning"), [strings("en").unsupported_koha]);
+        assert.deepStrictEqual(window.requests, []);
+        assert.strictEqual(window.document.getElementById("padlocker-status"), null);
+        assert.strictEqual(window.document.body.firstChild.id, "padlocker-messages", "outside what the page may redraw");
+    });
+}
+
+scenario("unsupported Koha: nothing on other pages", async ({ open }) => {
+    const { window, client } = open("/cgi-bin/koha/mainpage.pl", "", { unsupported: true });
+    await client.start();
+    assert.strictEqual(window.document.getElementById("padlocker-messages"), null);
+});

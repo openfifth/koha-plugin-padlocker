@@ -58,13 +58,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        koha-version: [main, stable, oldstable]
+        # Only releases the plugin supports: add 26.11 once it handles the new
+        # checkin page.
         include:
-          # The oldest release the plugin supports, kept while it is older
-          # than oldstable.
           - koha-version: "25.11"
             koha-branch: "25.11.x"
             koha-image: "25.11"
+          - koha-version: "26.05"
+            koha-branch: "26.05.x"
+            koha-image: "26.05"
 
     steps:
       - name: Checkout plugin code

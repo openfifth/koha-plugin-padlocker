@@ -108,4 +108,17 @@ is_deeply(
 $plugin = save( service_url => '' );
 is_deeply( $plugin->settings, \%defaults, 'unticked boxes are stored as off, empty URL allowed' );
 
+my $p = fresh();
+$pref{Version} = '26.1100000';
+$p->{cgi} = CGI->new( {} );
+$p->configure;
+ok( $params{unsupported}, 'the settings page warns on an unsupported Koha' );
+$pref{Version} = '25.1100000';
+$p->configure;
+ok( !$params{unsupported}, 'and not on a supported one' );
+
+is( $p->{metadata}{maximum_version}, '26.10', 'declared as not for 26.11' );
+ok( '26.0599000' <= $p->{metadata}{maximum_version}, 'which still covers 26.05 maintenance releases' );
+ok( '26.1100000' > $p->{metadata}{maximum_version},  'and excludes 26.11' );
+
 done_testing();

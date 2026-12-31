@@ -23,5 +23,6 @@
     "save": "Save configuration",
     "cancel": "Cancel",
     "invalid_url": "Enter an http or https URL, or leave it empty.",
-    "invalid_frequency": "Enter a whole number from 1 to 20."
+    "invalid_frequency": "Enter a whole number from 1 to 20.",
+    "unsupported_koha": "PadLocker does not yet work with this version of Koha. Item security is not being changed."
 }

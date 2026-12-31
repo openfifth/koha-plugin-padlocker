@@ -305,7 +305,18 @@
             await poll(current, connected);
         }
 
+        // A Koha the plugin cannot secure items on: say so where the pad would
+        // be used, and do nothing else. The warning goes outside the page's own
+        // content, which may be redrawn.
+        function warnUnsupported() {
+            if (!onCheckout && !onCheckin && !path.endsWith("/circ/checkin.pl")) return;
+            messages = element("div", { id: "padlocker-messages", role: "status" });
+            doc.body.insertBefore(messages, doc.body.firstChild);
+            message("warning", "unsupported_koha");
+        }
+
         async function start() {
+            if (data.unsupported) return warnUnsupported();
             w.addEventListener("pagehide", () => (leaving = true));
             addWidget();
             reportUnfinished();
