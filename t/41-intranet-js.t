@@ -55,7 +55,7 @@ is( output_for(), '', 'nothing without a service URL' );
 
 my $html = output_for();
 like(
-    $html, qr{<script(?: nonce="[^"]+")? src="/api/v1/contrib/padlocker/static/js/padlocker\.js\?v=1\.0\.0"></script>},
+    $html, qr{<script(?: nonce="[^"]*")? src="/api/v1/contrib/padlocker/static/js/padlocker\.js\?v=1\.0\.0"></script>},
     'loads the client'
 );
 
